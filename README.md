@@ -1,0 +1,58 @@
+# Somnia
+
+A private dream journal that helps you analyze and understand intense or
+recurring dreams — not through mysticism, but through grounded psychological
+interpretation, voice/text capture, and pattern-finding across entries over
+time.
+
+## Features
+
+- **Brain-dump composer** — type or speak (voice-to-text) a dream as soon as
+  you remember it.
+- **Grounded interpretation** — an LLM reads the dump and returns a themed
+  breakdown: the dream retold, psychological themes, symbols, the emotional
+  undercurrent, and a reflection question. No "cosmic journey" language.
+- **Dream calendar** — a month view where each night you recorded a dream
+  glows with the color of its dominant emotion.
+- **Insights dashboard** — mood-over-time chart, emotional balance ribbon,
+  and a "drift cloud" of recurring themes/symbols across all your dreams.
+- **Pattern finder** — looks across your last several dreams for recurring
+  threads, symbols, and emotional trends.
+- **Export for NotebookLM** — download your whole journal as one Markdown
+  file to turn into a mind map, audio overview, or study guide.
+- Everything is stored locally in your browser (`localStorage`) — nothing
+  leaves your machine except the prompt sent to your local model.
+
+## Requirements
+
+Somnia sends your dream text to a **local** LLM via [Ollama](https://ollama.com) —
+no cloud API, no account, no data leaving your machine.
+
+1. [Install Ollama](https://ollama.com/download)
+2. Pull the model:
+   ```bash
+   ollama pull llama3.2
+   ```
+3. Make sure Ollama is running (it usually starts automatically, or run
+   `ollama serve`).
+
+## Running the app
+
+```bash
+npm start
+```
+
+Then open http://localhost:4173 in your browser (Chrome recommended for
+voice input support).
+
+A local server is required (rather than opening `index.html` directly)
+because the browser's voice-to-text API only works on `localhost` or
+`https`, not on `file://`.
+
+## Notes
+
+- If you serve the page from a different origin than `localhost`, you'll
+  need to set `OLLAMA_ORIGINS=*` before starting Ollama so it accepts
+  cross-origin requests.
+- To use a different local model, change the `MODEL` constant near the top
+  of the `<script>` block in `index.html`.
