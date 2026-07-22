@@ -12,10 +12,20 @@ time.
 - **Grounded interpretation** — an LLM reads the dump and returns a themed
   breakdown: the dream retold, psychological themes, symbols, the emotional
   undercurrent, and a reflection question. No "cosmic journey" language.
+- **Diary view** — every dream, dated and shown in full (raw dump +
+  interpretation), like flipping through a journal.
 - **Dream calendar** — a month view where each night you recorded a dream
   glows with the color of its dominant emotion.
-- **Insights dashboard** — mood-over-time chart, emotional balance ribbon,
+- **Insights dashboard** — a few at-a-glance stats (dreams logged, this
+  month, pinned memories), a mood-over-time chart, emotional balance ribbon,
   and a "drift cloud" of recurring themes/symbols across all your dreams.
+  There's no daily check-in or streak to keep up — everything here is
+  inferred from dreams you were already going to record.
+- **Pin memories** — select any line, anywhere (diary, an interpretation,
+  insights) and a "📌 Pin this" button lets you save it as a standalone
+  memory. Pinned memories live in their own view and are also quietly fed
+  back to the model as context on your next dream, so recurring symbols get
+  recognized without you having to re-explain them.
 - **Pattern finder** — looks across your last several dreams for recurring
   threads, symbols, and emotional trends.
 - **Export for NotebookLM** — download your whole journal as one Markdown

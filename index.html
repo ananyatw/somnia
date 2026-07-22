@@ -376,6 +376,58 @@
   @keyframes dc-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
   .dc-key { justify-content: center; margin-top: 4px; }
 
+  /* ---------- Stats tiles ---------- */
+  .stat-row { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; }
+  .stat-tile {
+    flex: 1; min-width: 110px; text-align: center; padding: 16px 10px;
+    border-radius: 14px; background: rgba(183,169,255,0.06); border: 1px solid var(--border);
+  }
+  .stat-num { font-family: var(--serif); font-size: 26px; color: var(--accent-pink); }
+  .stat-lbl { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--text-faint); margin-top: 4px; }
+
+  /* ---------- Pin-to-save (select any text to keep it as a memory) ---------- */
+  .pin-fab {
+    position: fixed; z-index: 60; transform: translate(-50%, -100%);
+    display: none; align-items: center; gap: 6px; cursor: pointer;
+    background: linear-gradient(100deg, var(--accent-pink), var(--accent) 60%, var(--accent-2));
+    color: #120c2c; font-size: 12.5px; font-weight: 600; font-family: var(--font);
+    border: none; border-radius: 99px; padding: 8px 14px;
+    box-shadow: 0 6px 22px rgba(183,169,255,0.5);
+  }
+  .pin-fab.show { display: flex; }
+
+  .pin-list { display: flex; flex-direction: column; gap: 12px; }
+  .pin-row {
+    padding: 16px 18px; border-radius: 14px; border: 1px solid var(--border);
+    background: rgba(183,169,255,0.05);
+  }
+  .pin-text { font-family: var(--serif); font-style: italic; font-size: 16px; color: var(--text); line-height: 1.6; }
+  .pin-meta { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+  .pin-date { font-size: 11.5px; color: var(--text-faint); }
+  .pin-jump, .pin-remove {
+    background: none; border: none; cursor: pointer; font-family: var(--font);
+    font-size: 12px; color: var(--accent);
+  }
+  .pin-jump:hover { text-decoration: underline; }
+  .pin-remove { color: var(--text-faint); margin-left: auto; }
+  .pin-remove:hover { color: var(--danger); }
+
+  /* ---------- Diary ---------- */
+  .diary-card { display: flex; flex-direction: column; gap: 8px; padding: 0; background: transparent; border: none; box-shadow: none; backdrop-filter: none; }
+  .diary-entry {
+    padding: 26px clamp(22px, 4vw, 40px); border-radius: var(--radius);
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(14px); box-shadow: 0 0 50px rgba(80,60,140,0.14);
+  }
+  .diary-date-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .diary-date { font-family: var(--serif); font-size: 17px; color: var(--text); letter-spacing: 0.3px; }
+  .diary-dump {
+    font-size: 15px; color: var(--text-dim); line-height: 1.7; font-style: italic;
+    padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border);
+    white-space: pre-wrap; word-wrap: break-word;
+  }
+  .diary-pin-count { margin-top: 14px; font-size: 12px; color: var(--accent-pink); }
+
   @media (prefers-reduced-motion: reduce) {
     .mt-area, .mt-line, .mt-point { animation: none !important; opacity: 1 !important; stroke-dashoffset: 0 !important; }
     .dc-word { animation: none !important; }
@@ -412,6 +464,7 @@
 
 <button class="menu-toggle" id="menuToggle">☰</button>
 <div class="scrim" id="scrim"></div>
+<button class="pin-fab" id="pinFab" type="button">📌 Pin this</button>
 
 <div class="app">
   <!-- Sidebar -->
@@ -422,8 +475,10 @@
     </div>
     <div class="side-actions">
       <button class="btn-ghost" id="newBtn"><span class="ico">✎</span> New dream</button>
+      <button class="btn-ghost" id="diaryBtn"><span class="ico">📔</span> Diary</button>
       <button class="btn-ghost" id="calendarBtn"><span class="ico">◐</span> Dream calendar</button>
       <button class="btn-ghost" id="insightsBtn"><span class="ico">◍</span> Insights</button>
+      <button class="btn-ghost" id="pinnedBtn"><span class="ico">📌</span> Pinned memories</button>
       <button class="btn-ghost" id="patternsBtn"><span class="ico">≋</span> Find patterns</button>
       <button class="btn-ghost" id="exportBtn"><span class="ico">⤓</span> Export for NotebookLM</button>
     </div>
@@ -492,6 +547,8 @@ const newBtn = el("newBtn");
 const patternsBtn = el("patternsBtn");
 const calendarBtn = el("calendarBtn");
 const insightsBtn = el("insightsBtn");
+const diaryBtn = el("diaryBtn");
+const pinnedBtn = el("pinnedBtn");
 const exportBtn = el("exportBtn");
 const greetTitle = el("greetTitle");
 const greetSub = el("greetSub");
@@ -506,6 +563,15 @@ function saveEntries(list) {
 }
 let entries = loadEntries();
 let activeId = null;
+
+// ---------- pins (saved fragments of memory) ----------
+const PINS_KEY = "somnia.pins.v1";
+function loadPins() {
+  try { return JSON.parse(localStorage.getItem(PINS_KEY)) || []; }
+  catch { return []; }
+}
+function savePins(list) { localStorage.setItem(PINS_KEY, JSON.stringify(list)); }
+let pins = loadPins();
 
 function fmtDate(ts) {
   const d = new Date(ts);
@@ -584,7 +650,7 @@ function renderEntryView(e) {
     moodChip = `<span class="mood-chip" style="--c:${emo.color}"><span class="mc-dot"></span>${emo.label}</span>`;
   }
   resultEl.innerHTML = `
-    <div class="result-card">
+    <div class="result-card" data-entry-id="${e.id}">
       <div class="result-meta"><span class="badge">${e.kind === "patterns" ? "✶ Patterns" : "✦ Interpretation"}</span>${moodChip}<span class="ts">${fmtDate(e.ts)}</span></div>
       <div class="analysis">${formatAnalysis(e.analysis)}</div>
       ${e.dump ? `<div class="original-dump"><div class="lbl">Your raw dump</div>${escapeHtml(e.dump)}</div>` : ""}
@@ -665,9 +731,14 @@ async function interpret() {
   const live = showResultStream();
   showResultLoadingReplace(live);
 
+  const pinContext = pins.slice(-6).map((p) => `- ${p.text}`).join("\n");
+  const promptText = pinContext
+    ? `Things this dreamer has previously flagged as personally significant (for your context only — don't force a connection if there isn't one):\n${pinContext}\n\nNew dream:\n${text}`
+    : text;
+
   try {
     let started = false;
-    const full = await streamOllama(text, SYSTEM_PROMPT, (tok, all) => {
+    const full = await streamOllama(promptText, SYSTEM_PROMPT, (tok, all) => {
       if (!started) { started = true; }
       live.innerHTML = formatAnalysis(all) + '<span class="typing-cursor"></span>';
     });
@@ -776,6 +847,42 @@ function newDream() {
   renderSidebar();
   dump.focus();
   closeSidebarMobile();
+}
+
+// ---------- diary view ----------
+function showDiary() {
+  activeId = null;
+  greetTitle.textContent = "Your dream diary";
+  greetSub.textContent = "Every night you remembered, dated and in full.";
+  renderDiary();
+  renderSidebar();
+  closeSidebarMobile();
+  resultEl.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderDiary() {
+  const dreams = entries.filter((e) => e.kind !== "patterns").slice().sort((a, b) => b.ts - a.ts);
+  resultEl.classList.remove("hidden");
+  if (!dreams.length) {
+    resultEl.innerHTML = `<div class="result-card"><div class="analysis"><em>Your diary is empty — record your first dream and it'll appear here, dated and in full.</em></div></div>`;
+    return;
+  }
+  const rows = dreams.map((e) => {
+    const emo = emotionFor(`${e.dump} ${e.analysis}`);
+    const d = new Date(e.ts);
+    const dateLabel = d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+    const pinCount = pins.filter((p) => p.entryId === e.id).length;
+    return `<article class="diary-entry" data-entry-id="${e.id}">
+      <div class="diary-date-row">
+        <span class="diary-date">${dateLabel}</span>
+        <span class="mood-chip" style="--c:${emo.color}"><span class="mc-dot"></span>${emo.label}</span>
+      </div>
+      <div class="diary-dump">${escapeHtml(e.dump)}</div>
+      <div class="analysis">${formatAnalysis(e.analysis)}</div>
+      ${pinCount ? `<div class="diary-pin-count">📌 ${pinCount} pinned from this entry</div>` : ""}
+    </article>`;
+  }).join("");
+  resultEl.innerHTML = `<div class="diary-card">${rows}</div>`;
 }
 
 // ---------- emotional tone (soft color mapping) ----------
@@ -1024,9 +1131,20 @@ function renderInsights() {
   const recent = dreams.slice(-30);
   const stats = emotionStats(dreams);
   const words = collectThemesSymbols(dreams);
+  const now = new Date();
+  const thisMonthCount = dreams.filter((e) => {
+    const d = new Date(e.ts);
+    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  }).length;
 
   resultEl.innerHTML = `
     <div class="result-card insights">
+      <div class="stat-row">
+        <div class="stat-tile"><div class="stat-num">${dreams.length}</div><div class="stat-lbl">dreams logged</div></div>
+        <div class="stat-tile"><div class="stat-num">${thisMonthCount}</div><div class="stat-lbl">this month</div></div>
+        <div class="stat-tile"><div class="stat-num">${pins.length}</div><div class="stat-lbl">pinned memories</div></div>
+      </div>
+
       <section class="ins-panel">
         <div class="ins-head"><h3>Mood over time</h3><span class="ins-sub">last ${recent.length} dream${recent.length > 1 ? "s" : ""}</span></div>
         ${renderMoodTimeline(recent)}
@@ -1144,6 +1262,101 @@ function renderDriftCloud(words) {
   }).join("");
   return `<div class="drift-cloud">${items}</div>
     <div class="dc-key"><span><span class="sw" style="background:var(--accent)"></span>theme</span><span><span class="sw" style="background:var(--accent-teal)"></span>symbol</span></div>`;
+}
+
+// ---------- pin-to-save (select any text to keep it as a memory) ----------
+function entryIdFromNode(node) {
+  let n = node && node.nodeType === 3 ? node.parentElement : node;
+  while (n && n !== document.body) {
+    if (n.dataset && n.dataset.entryId) return n.dataset.entryId;
+    n = n.parentElement;
+  }
+  return null;
+}
+
+function initPinCapture() {
+  const fab = el("pinFab");
+  let pending = null;
+  const hide = () => { fab.classList.remove("show"); pending = null; };
+
+  document.addEventListener("mouseup", () => {
+    setTimeout(() => {
+      const sel = window.getSelection();
+      const text = sel ? sel.toString().trim() : "";
+      if (!text || sel.rangeCount === 0) { hide(); return; }
+      const range = sel.getRangeAt(0);
+      const container = range.commonAncestorContainer;
+      const containerEl = container.nodeType === 3 ? container.parentElement : container;
+      if (!containerEl || !resultEl.contains(containerEl)) { hide(); return; }
+      const rect = range.getBoundingClientRect();
+      if (!rect.width && !rect.height) { hide(); return; }
+      pending = { text, entryId: entryIdFromNode(container) };
+      fab.style.left = `${rect.left + rect.width / 2}px`;
+      fab.style.top = `${rect.top - 12}px`;
+      fab.classList.add("show");
+    }, 0);
+  });
+
+  document.addEventListener("mousedown", (e) => {
+    if (e.target !== fab) hide();
+  });
+
+  fab.onclick = () => {
+    if (!pending) return;
+    const source = pending.entryId ? entries.find((x) => x.id === pending.entryId) : null;
+    pins.push({
+      id: cryptoId(),
+      text: pending.text,
+      entryId: pending.entryId || null,
+      entryDate: source ? source.ts : Date.now(),
+      ts: Date.now(),
+    });
+    savePins(pins);
+    window.getSelection().removeAllRanges();
+    hide();
+  };
+}
+
+function unpin(id) {
+  pins = pins.filter((p) => p.id !== id);
+  savePins(pins);
+}
+
+function showPinned() {
+  activeId = null;
+  greetTitle.textContent = "Pinned memories";
+  greetSub.textContent = "Fragments you chose to hold onto — symbols, lines, feelings worth keeping.";
+  renderPinned();
+  renderSidebar();
+  closeSidebarMobile();
+  resultEl.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderPinned() {
+  resultEl.classList.remove("hidden");
+  if (!pins.length) {
+    resultEl.innerHTML = `<div class="result-card"><div class="analysis"><em>Nothing pinned yet — select any line from a dream's interpretation or raw text (here, in your diary, or in insights) and a "📌 Pin this" button will appear. Pinned memories are also quietly given to the model as context on your next dream.</em></div></div>`;
+    return;
+  }
+  const rows = pins.slice().sort((a, b) => b.ts - a.ts).map((p) => {
+    const d = new Date(p.entryDate || p.ts);
+    const when = d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    return `<div class="pin-row">
+      <div class="pin-text">"${escapeHtml(p.text)}"</div>
+      <div class="pin-meta">
+        <span class="pin-date">${when}</span>
+        ${p.entryId && entries.find((x) => x.id === p.entryId) ? `<button class="pin-jump" data-entry="${p.entryId}">View dream →</button>` : ""}
+        <button class="pin-remove" data-id="${p.id}" title="Remove pin">✕</button>
+      </div>
+    </div>`;
+  }).join("");
+  resultEl.innerHTML = `<div class="result-card"><div class="pin-list">${rows}</div></div>`;
+  resultEl.querySelectorAll(".pin-jump").forEach((btn) => {
+    btn.onclick = () => openEntry(btn.dataset.entry);
+  });
+  resultEl.querySelectorAll(".pin-remove").forEach((btn) => {
+    btn.onclick = () => { unpin(btn.dataset.id); renderPinned(); };
+  });
 }
 
 // ---------- export for NotebookLM ----------
@@ -1321,6 +1534,8 @@ newBtn.onclick = newDream;
 patternsBtn.onclick = findPatterns;
 calendarBtn.onclick = showCalendar;
 insightsBtn.onclick = showInsights;
+diaryBtn.onclick = showDiary;
+pinnedBtn.onclick = showPinned;
 exportBtn.onclick = exportForNotebookLM;
 el("menuToggle").onclick = openSidebarMobile;
 el("scrim").onclick = closeSidebarMobile;
@@ -1330,6 +1545,7 @@ dump.addEventListener("keydown", (e) => {
 });
 
 initSpeech();
+initPinCapture();
 renderSidebar();
 dump.focus();
 </script>
