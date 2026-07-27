@@ -480,6 +480,7 @@
       <button class="btn-ghost" id="insightsBtn"><span class="ico">◍</span> Insights</button>
       <button class="btn-ghost" id="pinnedBtn"><span class="ico">📌</span> Pinned memories</button>
       <button class="btn-ghost" id="patternsBtn"><span class="ico">≋</span> Find patterns</button>
+      <button class="btn-ghost" id="snapshotBtn"><span class="ico">🖼</span> Snapshot image</button>
       <button class="btn-ghost" id="exportBtn"><span class="ico">⤓</span> Export for NotebookLM</button>
     </div>
     <div class="entries-head">Past dreams</div>
@@ -549,6 +550,7 @@ const calendarBtn = el("calendarBtn");
 const insightsBtn = el("insightsBtn");
 const diaryBtn = el("diaryBtn");
 const pinnedBtn = el("pinnedBtn");
+const snapshotBtn = el("snapshotBtn");
 const exportBtn = el("exportBtn");
 const greetTitle = el("greetTitle");
 const greetSub = el("greetSub");
@@ -1359,6 +1361,197 @@ function renderPinned() {
   });
 }
 
+// ---------- snapshot poster (single shareable image, rendered locally, no AI) ----------
+// Built as plain SVG shapes/text (not HTML-in-foreignObject) because browsers
+// restrict foreignObject rendering for SVGs loaded as an <img> source — it
+// produces a blank image there, whereas native SVG primitives rasterize reliably.
+const SNAP_PALETTE = {
+  bgTop: "#171331", bgBottom: "#0c0b1a",
+  textDim: "#b4aedb", textFaint: "#817ba8",
+  accent: "#b7a9ff", accent2: "#9fc6f0", accentPink: "#f2afd2", accentTeal: "#93dccb",
+};
+const SNAP_SERIF = "Georgia, 'Iowan Old Style', 'Palatino', serif";
+const SNAP_SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif";
+
+function escapeXml(s) {
+  return (s || "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+}
+
+function buildSnapshotSvg({ dreams, stats, words, pins, rangeLabel, dreamingDays }) {
+  const W = 1080, H = 1350, PAD = 64;
+  const innerW = W - PAD * 2;
+  const mctx = document.createElement("canvas").getContext("2d");
+  const parts = [];
+
+  parts.push(`<defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${SNAP_PALETTE.bgTop}"/>
+      <stop offset="100%" stop-color="${SNAP_PALETTE.bgBottom}"/>
+    </linearGradient>
+    <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="${SNAP_PALETTE.accentPink}"/>
+      <stop offset="50%" stop-color="${SNAP_PALETTE.accent}"/>
+      <stop offset="100%" stop-color="${SNAP_PALETTE.accent2}"/>
+    </linearGradient>
+  </defs>`);
+  parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="url(#bgGrad)"/>`);
+
+  let cursorY = 130;
+  parts.push(`<text x="${W / 2}" y="${cursorY}" text-anchor="middle" font-family="${SNAP_SANS}" font-size="52" font-weight="600" letter-spacing="9" fill="url(#brandGrad)">SOMNIA</text>`);
+  cursorY += 34;
+  parts.push(`<text x="${W / 2}" y="${cursorY}" text-anchor="middle" font-family="${SNAP_SANS}" font-size="16" letter-spacing="1" fill="${SNAP_PALETTE.textFaint}">dream journal snapshot · ${escapeXml(rangeLabel)}</text>`);
+  cursorY += 60;
+
+  const tileGap = 24;
+  const tileW = (innerW - tileGap * 2) / 3;
+  const tileH = 130;
+  [
+    { num: dreams.length, lbl: "DREAMS LOGGED" },
+    { num: dreamingDays, lbl: "DREAMING DAYS" },
+    { num: pins.length, lbl: "PINNED MEMORIES" },
+  ].forEach((t, i) => {
+    const tx = PAD + i * (tileW + tileGap);
+    parts.push(`<rect x="${tx.toFixed(1)}" y="${cursorY}" width="${tileW.toFixed(1)}" height="${tileH}" rx="16" fill="${SNAP_PALETTE.accent}" fill-opacity="0.08"/>`);
+    parts.push(`<text x="${(tx + tileW / 2).toFixed(1)}" y="${cursorY + 62}" text-anchor="middle" font-family="${SNAP_SERIF}" font-size="38" fill="${SNAP_PALETTE.accentPink}">${t.num}</text>`);
+    parts.push(`<text x="${(tx + tileW / 2).toFixed(1)}" y="${cursorY + 96}" text-anchor="middle" font-family="${SNAP_SANS}" font-size="11.5" letter-spacing="1.4" fill="${SNAP_PALETTE.textFaint}">${t.lbl}</text>`);
+  });
+  cursorY += tileH + 46;
+
+  const secPadX = 32, secPadY = 30;
+
+  // emotional balance
+  const balanceBoxH = 190;
+  parts.push(`<rect x="${PAD}" y="${cursorY}" width="${innerW}" height="${balanceBoxH}" rx="22" fill="${SNAP_PALETTE.accent}" fill-opacity="0.05" stroke="rgba(196,184,255,0.14)"/>`);
+  parts.push(`<text x="${PAD + secPadX}" y="${cursorY + secPadY + 6}" font-family="${SNAP_SERIF}" font-size="20" font-weight="600" fill="${SNAP_PALETTE.accentPink}">Emotional balance</text>`);
+
+  const barY = cursorY + secPadY + 34, barX = PAD + secPadX, barW = innerW - secPadX * 2, barH = 30;
+  const total = stats.reduce((sum, s) => sum + s.count, 0) || 1;
+  let bx = barX;
+  parts.push(`<clipPath id="barClip"><rect x="${barX}" y="${barY}" width="${barW.toFixed(1)}" height="${barH}" rx="${barH / 2}"/></clipPath><g clip-path="url(#barClip)">`);
+  stats.forEach((s) => {
+    const w = (s.count / total) * barW;
+    parts.push(`<rect x="${bx.toFixed(1)}" y="${barY}" width="${w.toFixed(1)}" height="${barH}" fill="${s.color}"/>`);
+    bx += w;
+  });
+  parts.push(`</g>`);
+
+  const legendY = barY + barH + 34;
+  mctx.font = `13px ${SNAP_SANS}`;
+  let lx = barX;
+  stats.forEach((s) => {
+    const label = `${s.label}  ${s.count} · ${Math.round((s.count / total) * 100)}%`;
+    parts.push(`<circle cx="${(lx + 6).toFixed(1)}" cy="${(legendY - 5).toFixed(1)}" r="6" fill="${s.color}"/>`);
+    parts.push(`<text x="${(lx + 20).toFixed(1)}" y="${legendY}" font-family="${SNAP_SANS}" font-size="13" fill="${SNAP_PALETTE.textDim}">${escapeXml(label)}</text>`);
+    lx += 20 + mctx.measureText(label).width + 26;
+  });
+  cursorY += balanceBoxH + 30;
+
+  // recurring themes & symbols (word cloud, manually flowed and centered per row)
+  const wordsBoxH = 420;
+  parts.push(`<rect x="${PAD}" y="${cursorY}" width="${innerW}" height="${wordsBoxH}" rx="22" fill="${SNAP_PALETTE.accent}" fill-opacity="0.05" stroke="rgba(196,184,255,0.14)"/>`);
+  parts.push(`<text x="${PAD + secPadX}" y="${cursorY + secPadY + 6}" font-family="${SNAP_SERIF}" font-size="20" font-weight="600" fill="${SNAP_PALETTE.accentPink}">Recurring themes &amp; symbols</text>`);
+
+  const cloudX = PAD + secPadX, cloudY = cursorY + secPadY + 50;
+  const cloudW = innerW - secPadX * 2, cloudH = wordsBoxH - secPadY - 66;
+  if (!words.length) {
+    parts.push(`<text x="${(cloudX + cloudW / 2).toFixed(1)}" y="${(cloudY + cloudH / 2).toFixed(1)}" text-anchor="middle" font-family="${SNAP_SANS}" font-size="14" font-style="italic" fill="${SNAP_PALETTE.textFaint}">Not enough recurring language yet.</text>`);
+  } else {
+    const max = words[0].count, min = words[words.length - 1].count;
+    const sizeFor = (c) => (max === min ? 22 : 16 + Math.round(((c - min) / (max - min)) * 24));
+    const gapX = 20, gapY = 14;
+    const rows = [];
+    let row = [], rowWidth = 0;
+    words.forEach((w) => {
+      const size = sizeFor(w.count);
+      mctx.font = `italic 600 ${size}px ${SNAP_SERIF}`;
+      const tw = mctx.measureText(w.word).width;
+      const add = row.length ? gapX + tw : tw;
+      if (rowWidth + add > cloudW && row.length) { rows.push(row); row = []; rowWidth = 0; }
+      row.push({ ...w, size, tw });
+      rowWidth += row.length > 1 ? gapX + tw : tw;
+    });
+    if (row.length) rows.push(row);
+
+    let cy = cloudY;
+    for (const r of rows) {
+      const rowH = Math.max(...r.map((w) => w.size));
+      cy += rowH;
+      if (cy > cloudY + cloudH) break;
+      const totalW = r.reduce((sum, w, i) => sum + w.tw + (i > 0 ? gapX : 0), 0);
+      let cx = cloudX + (cloudW - totalW) / 2;
+      r.forEach((w) => {
+        const color = w.cat === "symbol" ? SNAP_PALETTE.accentTeal : SNAP_PALETTE.accent;
+        parts.push(`<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" font-family="${SNAP_SERIF}" font-style="italic" font-weight="600" font-size="${w.size}" fill="${color}">${escapeXml(w.word)}</text>`);
+        cx += w.tw + gapX;
+      });
+      cy += gapY;
+    }
+  }
+
+  parts.push(`<text x="${W / 2}" y="${H - 40}" text-anchor="middle" font-family="${SNAP_SANS}" font-size="12" letter-spacing="1" fill="${SNAP_PALETTE.textFaint}">Generated ${escapeXml(fmtDate(Date.now()))}</text>`);
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${parts.join("\n")}</svg>`;
+}
+
+function rasterizeSvgToPng(svgMarkup, width, height, filename) {
+  return new Promise((resolve) => {
+    const scale = 2;
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = width * scale;
+      canvas.height = height * scale;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0, width, height);
+      let pngUrl;
+      try {
+        pngUrl = canvas.toDataURL("image/png");
+      } catch {
+        showError("Couldn't render the snapshot image in this browser. Chrome is recommended.");
+        resolve(false);
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = pngUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      resolve(true);
+    };
+    img.onerror = () => {
+      showError("Couldn't render the snapshot image in this browser. Chrome is recommended.");
+      resolve(false);
+    };
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
+  });
+}
+
+async function exportSnapshot() {
+  const dreams = entries.filter((e) => e.kind !== "patterns").sort((a, b) => a.ts - b.ts);
+  if (!dreams.length) {
+    resultEl.classList.remove("hidden");
+    resultEl.innerHTML = `<div class="result-card"><div class="analysis"><em>Nothing to snapshot yet — record a dream or two first.</em></div></div>`;
+    resultEl.scrollIntoView({ behavior: "smooth" });
+    closeSidebarMobile();
+    return;
+  }
+
+  const stats = emotionStats(dreams);
+  const words = collectThemesSymbols(dreams);
+  const dreamingDays = new Set(dreams.map((e) => dayKey(e.ts))).size;
+  const first = new Date(dreams[0].ts);
+  const last = new Date(dreams[dreams.length - 1].ts);
+  const rangeLabel = dreams.length > 1
+    ? `${first.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })} – ${last.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`
+    : first.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+
+  const svg = buildSnapshotSvg({ dreams, stats, words, pins, rangeLabel, dreamingDays });
+  await rasterizeSvgToPng(svg, 1080, 1350, `somnia-snapshot-${new Date().toISOString().slice(0, 10)}.png`);
+  closeSidebarMobile();
+}
+
 // ---------- export for NotebookLM ----------
 function buildExportMarkdown() {
   const dreams = entries.filter((e) => e.kind !== "patterns");
@@ -1536,6 +1729,7 @@ calendarBtn.onclick = showCalendar;
 insightsBtn.onclick = showInsights;
 diaryBtn.onclick = showDiary;
 pinnedBtn.onclick = showPinned;
+snapshotBtn.onclick = exportSnapshot;
 exportBtn.onclick = exportForNotebookLM;
 el("menuToggle").onclick = openSidebarMobile;
 el("scrim").onclick = closeSidebarMobile;

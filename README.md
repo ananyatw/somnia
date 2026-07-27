@@ -28,6 +28,10 @@ time.
   recognized without you having to re-explain them.
 - **Pattern finder** — looks across your last several dreams for recurring
   threads, symbols, and emotional trends.
+- **Snapshot image** — a single shareable PNG poster (stats, emotional
+  balance, recurring themes/symbols) rendered entirely in the browser as
+  native SVG — no AI image generation, no cloud call, nothing leaves your
+  machine.
 - **Export for NotebookLM** — download your whole journal as one Markdown
   file to turn into a mind map, audio overview, or study guide.
 - Everything is stored locally in your browser (`localStorage`) — nothing
