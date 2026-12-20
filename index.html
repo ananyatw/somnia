@@ -79,6 +79,8 @@
     height: 100vh;
   }
 
+  .scrim { display: none; position: fixed; inset: 0; }
+
   /* ---------- Sidebar ---------- */
   .sidebar {
     background: linear-gradient(180deg, rgba(16,14,40,0.85), rgba(10,10,31,0.85));
@@ -457,16 +459,57 @@
     background: var(--panel-solid); border: 1px solid var(--border); color: var(--text);
     place-items: center; font-size: 18px;
   }
+
+  /* ---------- threads (recurring people / places / images) ---------- */
+  .th-filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 16px; }
+  .th-chip {
+    font: inherit; font-size: 12px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+    background: rgba(255,255,255,0.04); color: var(--text-dim); border: 1px solid var(--border);
+  }
+  .th-chip.on, .th-chip:hover { color: var(--text); border-color: var(--border-bright); background: rgba(183,169,255,0.14); }
+  .th-list { display: flex; flex-direction: column; gap: 10px; }
+  .th-row {
+    display: grid; grid-template-columns: minmax(120px, 1.1fr) 2fr auto; gap: 14px; align-items: center;
+    padding: 12px 14px; border-radius: 14px; cursor: pointer; text-align: left; width: 100%;
+    font: inherit; color: inherit; background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+    transition: background .2s, border-color .2s;
+  }
+  .th-row:hover, .th-row:focus-visible { background: rgba(183,169,255,0.10); border-color: var(--border-bright); outline: none; }
+  .th-name { font-family: var(--serif); font-size: 17px; color: var(--text); }
+  .th-meta { font-size: 11px; color: var(--text-faint); margin-top: 3px; letter-spacing: .3px; }
+  .th-cat { text-transform: uppercase; letter-spacing: 1px; font-size: 10px; }
+  .th-cat.person { color: var(--accent-pink); } .th-cat.place { color: var(--accent-2); } .th-cat.image { color: var(--accent-teal); }
+  .th-strip { display: flex; gap: 2px; align-items: center; height: 18px; min-width: 0; }
+  .th-strip span { flex: 1 1 0; max-width: 10px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.07); }
+  .th-strip span.hit { height: 16px; background: var(--c); box-shadow: 0 0 6px var(--c); }
+  .th-side { text-align: right; font-size: 12px; color: var(--text-dim); white-space: nowrap; }
+  .th-side .mood-chip { margin-bottom: 4px; }
+  .th-with { font-size: 11px; color: var(--text-faint); }
+  .th-back { align-self: flex-start; display: block; font: inherit; font-size: 13px; color: var(--accent); background: none; border: none; cursor: pointer; padding: 0; margin-bottom: 14px; }
+  .th-back:hover { text-decoration: underline; }
+  .th-title { font-family: var(--serif); font-size: 30px; margin: 0 0 4px; color: var(--text); }
+  .th-companions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .th-dream { padding: 14px 0; border-top: 1px solid var(--border); }
+  .th-dream:first-child { border-top: none; }
+  .th-dream-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .th-snippet { font-family: var(--serif); font-size: 15px; line-height: 1.6; color: var(--text-dim); }
+  .th-snippet mark { background: rgba(242,175,210,0.22); color: var(--text); border-radius: 4px; padding: 0 3px; }
+  .th-status { font-size: 12px; color: var(--text-faint); }
+  .dc-word { cursor: pointer; }
+  @media (max-width: 640px) {
+    .th-row { grid-template-columns: 1fr; gap: 8px; }
+    .th-side { text-align: left; }
+  }
 </style>
 </head>
 <body>
 <div class="stars"></div>
 
 <button class="menu-toggle" id="menuToggle">☰</button>
-<div class="scrim" id="scrim"></div>
 <button class="pin-fab" id="pinFab" type="button">📌 Pin this</button>
 
 <div class="app">
+  <div class="scrim" id="scrim"></div>
   <!-- Sidebar -->
   <aside class="sidebar" id="sidebar">
     <div class="brand">
@@ -478,6 +521,7 @@
       <button class="btn-ghost" id="diaryBtn"><span class="ico">📔</span> Diary</button>
       <button class="btn-ghost" id="calendarBtn"><span class="ico">◐</span> Dream calendar</button>
       <button class="btn-ghost" id="insightsBtn"><span class="ico">◍</span> Insights</button>
+      <button class="btn-ghost" id="threadsBtn"><span class="ico">⟡</span> Threads</button>
       <button class="btn-ghost" id="pinnedBtn"><span class="ico">📌</span> Pinned memories</button>
       <button class="btn-ghost" id="patternsBtn"><span class="ico">≋</span> Find patterns</button>
       <button class="btn-ghost" id="snapshotBtn"><span class="ico">🖼</span> Snapshot image</button>
@@ -1167,6 +1211,9 @@ function renderInsights() {
   resultEl.querySelectorAll(".mt-point").forEach((pt) => {
     pt.onclick = () => { const id = pt.dataset.id; if (id) openEntry(id); };
   });
+  resultEl.querySelectorAll(".dc-word").forEach((w) => {
+    w.onclick = () => showThread(w.dataset.word, { includeAnalysis: true });
+  });
 }
 
 function renderMoodTimeline(dreams) {
@@ -1259,11 +1306,264 @@ function renderDriftCloud(words) {
   const items = words.map((w, i) => {
     const color = w.cat === "symbol" ? "var(--accent-teal)" : "var(--accent)";
     const delay = (i % 7) * 0.4;
-    return `<span class="dc-word" style="font-size:${size(w.count)}px;color:${color};animation-delay:${delay}s"
-      title="${w.cat} · appears ${w.count}×">${escapeHtml(w.word)}</span>`;
+    return `<span class="dc-word" data-word="${escapeHtml(w.word)}" style="font-size:${size(w.count)}px;color:${color};animation-delay:${delay}s"
+      title="${w.cat} · appears ${w.count}× · click to follow">${escapeHtml(w.word)}</span>`;
   }).join("");
   return `<div class="drift-cloud">${items}</div>
     <div class="dc-key"><span><span class="sw" style="background:var(--accent)"></span>theme</span><span><span class="sw" style="background:var(--accent-teal)"></span>symbol</span></div>`;
+}
+
+// ---------- threads: recurring people, places & images (local, no AI) ----------
+const THREAD_STOP = new Set(("a about above after again against all almost also although always am among an and another any anyone anything anyway are around as at away back be became because become been before began behind being below beside besides between both but by came can cannot could couldn't did didn't do does doesn't doing don't done down during each either else enough even ever every everyone everything except felt few find first for found from front full gave get gets getting give go goes going gone got had hadn't half has have haven't having he he'd he's her here hers herself him himself his how however i i'd i'll i'm i've if in inside instead into is isn't it it's its itself just keep kept kind kinda knew know last later least left less let like little look looked looking lot made make making many may me might mine more most much must my myself near need never new next no nobody none nor not nothing now of off often oh ok okay on once one only onto or other others our out outside over own part people really remember remembered right said same saw say saying see seemed seeing seen she she'd she's should so some somehow someone something sometimes somewhere soon sort started still such suddenly sure take taken telling than that that's the their them themselves then there there's these they they're thing things think thinking this those though thought through thing to told too took toward towards tried try trying turn turned two under until up upon us use very wanted was wasn't way we we're went were weren't what what's when where whether which while who whole whom whose why will with within without woke won't would wouldn't yeah yes yet you you're your yours dream dreams dreamed dreamt dreaming weird strange random kept again also anyway basically literally actually came come comes coming tell told asked ask feel feeling feels guess maybe idea long time times moment bit lots three four five end ended start next getting woke wake waking night last day").split(" "));
+
+const PERSON_WORDS = new Set(("mom mum mother dad father parent parents sister brother sibling grandma grandmother grandpa grandfather nana aunt uncle cousin baby child children kid kids son daughter wife husband partner boyfriend girlfriend friend friends bestie ex crush teacher professor boss coworker classmate stranger strangers man woman men women boy girl guy person figure doctor nurse police officer cop neighbor neighbour family twin celebrity king queen ghost monster dog cat puppy kitten").split(" "));
+const PLACE_WORDS = new Set(("house home room bedroom kitchen bathroom basement attic hallway hall stairs staircase school classroom college university campus office work hospital church temple mall store shop market street road highway city town village forest woods park garden field beach ocean sea lake river pool water island mountain hill cliff cave desert airport plane train station bus car subway elevator bridge tunnel building tower apartment hotel restaurant cafe party wedding funeral stage space sky roof rooftop door window maze").split(" "));
+
+// feelings are already tracked as mood, so they shouldn't also become threads
+const FEELING_WORDS = EMOTIONS.flatMap((e) => e.words);
+function isFeelingWord(w) { return FEELING_WORDS.some((f) => w === f || (f.length >= 5 && w.startsWith(f))); }
+
+function stemKey(w) {
+  w = w.toLowerCase().replace(/^'+|'+$/g, "").replace(/'s$/, "");
+  if (w.length > 4 && w.endsWith("ies")) return w.slice(0, -3) + "y";
+  if (w.length > 4 && /(ches|shes|xes|sses)$/.test(w)) return w.slice(0, -2);
+  if (w.length > 3 && w.endsWith("s") && !/(ss|us|is)$/.test(w)) return w.slice(0, -1);
+  return w;
+}
+
+function threadCategory(key) {
+  if (PERSON_WORDS.has(key)) return "person";
+  if (PLACE_WORDS.has(key)) return "place";
+  return "image";
+}
+
+// the set of stemmed keys in a piece of text, with the surface form that produced each
+function textKeys(text) {
+  const keys = new Map();
+  (text || "").replace(/[A-Za-z']+/g, (raw) => {
+    const w = raw.toLowerCase();
+    if (w.length < 3 || THREAD_STOP.has(w) || THREAD_STOP.has(w.replace(/'s$/, ""))) return raw;
+    const k = stemKey(w);
+    if (k.length < 3 || THREAD_STOP.has(k) || STOPWORDS.has(k) || isFeelingWord(w)) return raw;
+    if (!keys.has(k)) keys.set(k, w);
+    return raw;
+  });
+  return keys;
+}
+
+function dreamList() {
+  return entries.filter((e) => e.kind !== "patterns").slice().sort((a, b) => a.ts - b.ts);
+}
+
+// build every thread that appears in 2+ dreams, from the dreamer's own words
+function buildThreads(dreams) {
+  const byKey = {};
+  const perDream = dreams.map((e) => textKeys(e.dump));
+  perDream.forEach((keys, i) => {
+    keys.forEach((form, k) => {
+      const t = byKey[k] || (byKey[k] = { key: k, forms: {}, idx: [] });
+      t.forms[form] = (t.forms[form] || 0) + 1;
+      t.idx.push(i);
+    });
+  });
+  const threads = Object.values(byKey).filter((t) => t.idx.length >= 2);
+  const keySet = new Set(threads.map((t) => t.key));
+
+  threads.forEach((t) => {
+    t.label = Object.entries(t.forms).sort((a, b) => b[1] - a[1])[0][0];
+    t.cat = threadCategory(t.key);
+    t.dreams = t.idx.map((i) => dreams[i]);
+    t.count = t.idx.length;
+    t.lastIdx = t.idx[t.idx.length - 1];
+    const stats = emotionStats(t.dreams);
+    t.mood = stats[0];
+    // what else tends to show up in the same dreams
+    const co = {};
+    t.idx.forEach((i) => perDream[i].forEach((_, k) => {
+      if (k !== t.key && keySet.has(k)) co[k] = (co[k] || 0) + 1;
+    }));
+    t.companions = Object.entries(co).filter(([, c]) => c >= 2)
+      .sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, c]) => ({ key: k, count: c }));
+  });
+  const labelOf = Object.fromEntries(threads.map((t) => [t.key, t.label]));
+  threads.forEach((t) => t.companions.forEach((c) => { c.label = labelOf[c.key]; }));
+
+  // people & places are the strongest signal, then plain frequency, then recency
+  const weight = { person: 1.25, place: 1.15, image: 1 };
+  return threads.sort((a, b) =>
+    (b.count * weight[b.cat]) - (a.count * weight[a.cat]) || b.lastIdx - a.lastIdx || a.key.localeCompare(b.key));
+}
+
+function threadStatus(t, total) {
+  const since = total - 1 - t.lastIdx;
+  if (since === 0) return "in your latest dream";
+  if (since < 5) return `${since} dream${since > 1 ? "s" : ""} ago`;
+  return `quiet for ${since} dreams`;
+}
+
+function renderStrip(dreams, hitIds) {
+  const tail = dreams.slice(-40);
+  return `<div class="th-strip" aria-hidden="true">${tail.map((e) => {
+    if (!hitIds.has(e.id)) return "<span></span>";
+    const emo = emotionFor(`${e.dump} ${e.analysis}`);
+    return `<span class="hit" style="--c:${emo.color}"></span>`;
+  }).join("")}</div>`;
+}
+
+let threadFilter = "all";
+
+function showThreads() {
+  activeId = null;
+  greetTitle.textContent = "Threads through your dreams";
+  greetSub.textContent = "The people, places and images that keep finding their way back.";
+  renderThreads();
+  renderSidebar();
+  closeSidebarMobile();
+  resultEl.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderThreads() {
+  const dreams = dreamList();
+  resultEl.classList.remove("hidden");
+  if (dreams.length < 2) {
+    resultEl.innerHTML = `<div class="result-card"><div class="analysis"><em>Threads appear once something shows up in two dreams. Record a couple more and they'll start to weave together here.</em></div></div>`;
+    return;
+  }
+  const all = buildThreads(dreams);
+  if (!all.length) {
+    resultEl.innerHTML = `<div class="result-card"><div class="analysis"><em>Nothing has repeated across your dreams yet. When a person, place or image comes back, it'll show up here.</em></div></div>`;
+    return;
+  }
+  const counts = { all: all.length, person: 0, place: 0, image: 0 };
+  all.forEach((t) => counts[t.cat]++);
+  if (threadFilter !== "all" && !counts[threadFilter]) threadFilter = "all";
+  const shown = all.filter((t) => threadFilter === "all" || t.cat === threadFilter).slice(0, 40);
+  const labels = { all: "All", person: "People", place: "Places", image: "Images" };
+
+  const chips = Object.keys(labels).filter((k) => k === "all" || counts[k])
+    .map((k) => `<button class="th-chip${k === threadFilter ? " on" : ""}" data-f="${k}">${labels[k]} · ${counts[k]}</button>`).join("");
+
+  const rows = shown.map((t) => {
+    const hit = new Set(t.dreams.map((e) => e.id));
+    const withTxt = t.companions.length ? `with ${t.companions.map((c) => escapeHtml(c.label)).join(", ")}` : "";
+    return `<button class="th-row" data-key="${escapeHtml(t.key)}">
+      <div>
+        <div class="th-name">${escapeHtml(t.label)}</div>
+        <div class="th-meta"><span class="th-cat ${t.cat}">${t.cat}</span> · ${t.count} dreams · ${threadStatus(t, dreams.length)}</div>
+      </div>
+      ${renderStrip(dreams, hit)}
+      <div class="th-side">
+        <span class="mood-chip" style="--c:${t.mood.color}"><span class="mc-dot"></span>${t.mood.label}</span>
+        ${withTxt ? `<div class="th-with">${withTxt}</div>` : ""}
+      </div>
+    </button>`;
+  }).join("");
+
+  resultEl.innerHTML = `
+    <div class="result-card insights">
+      <div class="stat-row">
+        <div class="stat-tile"><div class="stat-num">${all.length}</div><div class="stat-lbl">recurring threads</div></div>
+        <div class="stat-tile"><div class="stat-num">${escapeHtml(all[0].label)}</div><div class="stat-lbl">strongest thread</div></div>
+        <div class="stat-tile"><div class="stat-num">${dreams.length}</div><div class="stat-lbl">dreams read</div></div>
+      </div>
+      <section class="ins-panel">
+        <div class="ins-head"><h3>What keeps coming back</h3><span class="ins-sub">strip = your last ${Math.min(40, dreams.length)} dreams, lit where it appeared</span></div>
+        <div class="th-filters">${chips}</div>
+        <div class="th-list">${rows}</div>
+        <div class="ins-note">Found in your own words, on this device. Mood is a rough read of each dream's language, not a measurement.</div>
+      </section>
+    </div>`;
+
+  resultEl.querySelectorAll(".th-chip").forEach((b) => { b.onclick = () => { threadFilter = b.dataset.f; renderThreads(); }; });
+  resultEl.querySelectorAll(".th-row").forEach((b) => { b.onclick = () => showThread(b.dataset.key); });
+}
+
+// a short excerpt from text with every form of `key` highlighted
+function threadSnippet(text, key) {
+  const sentences = (text || "").split(/(?<=[.!?])\s+|\n+/).filter((x) => x.trim());
+  const has = (s) => /[A-Za-z']+/.test(s) && (s.match(/[A-Za-z']+/g) || []).some((w) => stemKey(w) === key);
+  let sent = sentences.find(has);
+  if (!sent) return null;
+  if (sent.length > 260) {
+    const words = sent.match(/[A-Za-z']+/g) || [];
+    const hitWord = words.find((w) => stemKey(w) === key) || "";
+    const at = Math.max(0, sent.toLowerCase().indexOf(hitWord.toLowerCase()) - 110);
+    sent = (at > 0 ? "…" : "") + sent.slice(at, at + 230).trim() + "…";
+  }
+  const marked = sent.replace(/[A-Za-z']+/g, (w) => (stemKey(w) === key ? `\u0001${w}\u0002` : w));
+  return escapeHtml(marked).replace(/\u0001/g, "<mark>").replace(/\u0002/g, "</mark>");
+}
+
+// key: stemmed word. Threads from the list match the dream text; words from
+// the insights cloud also match the interpretation, since that's where they came from.
+function showThread(key, { includeAnalysis = false } = {}) {
+  key = stemKey(key);
+  const dreams = dreamList();
+  const inText = (txt) => textKeys(txt).has(key);
+  const hits = dreams.filter((e) => inText(e.dump) || (includeAnalysis && inText(e.analysis)));
+  const thread = buildThreads(dreams).find((t) => t.key === key);
+  const label = thread ? thread.label : key;
+
+  activeId = null;
+  greetTitle.textContent = `Following “${label}”`;
+  greetSub.textContent = hits.length
+    ? `Every dream it appeared in, oldest to newest.`
+    : `It hasn't appeared in your dreams' own words yet.`;
+  renderSidebar();
+  resultEl.classList.remove("hidden");
+
+  const hitIds = new Set(hits.map((e) => e.id));
+  const stats = emotionStats(hits);
+  const companions = thread ? thread.companions : [];
+  const fmtDay = (ts) => new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+
+  const list = hits.map((e) => {
+    const emo = emotionFor(`${e.dump} ${e.analysis}`);
+    const snip = threadSnippet(e.dump, key) || threadSnippet(e.analysis, key) || escapeHtml(titleFrom(e.dump));
+    return `<div class="th-dream">
+      <div class="th-dream-head">
+        <span class="diary-date">${new Date(e.ts).toLocaleDateString(undefined, { weekday: "short", month: "long", day: "numeric", year: "numeric" })}</span>
+        <span class="mood-chip" style="--c:${emo.color}"><span class="mc-dot"></span>${emo.label}</span>
+      </div>
+      <div class="th-snippet">${snip}</div>
+      <button class="pin-jump" data-entry="${e.id}">Open dream →</button>
+    </div>`;
+  }).join("");
+
+  resultEl.innerHTML = `
+    <div class="result-card insights">
+      <button class="th-back" id="thBack">← All threads</button>
+      <h2 class="th-title">${escapeHtml(label)}</h2>
+      ${thread ? `<div class="th-meta"><span class="th-cat ${thread.cat}">${thread.cat}</span> · ${threadStatus(thread, dreams.length)}</div>` : ""}
+      ${hits.length ? `
+      <div class="stat-row" style="margin-top:16px">
+        <div class="stat-tile"><div class="stat-num">${hits.length}</div><div class="stat-lbl">of ${dreams.length} dreams</div></div>
+        <div class="stat-tile"><div class="stat-num">${fmtDay(hits[0].ts)}</div><div class="stat-lbl">first seen</div></div>
+        <div class="stat-tile"><div class="stat-num">${fmtDay(hits[hits.length - 1].ts)}</div><div class="stat-lbl">last seen</div></div>
+      </div>
+      <section class="ins-panel">
+        <div class="ins-head"><h3>When it appears</h3><span class="ins-sub">last ${Math.min(40, dreams.length)} dreams</span></div>
+        ${renderStrip(dreams, hitIds)}
+      </section>
+      <section class="ins-panel">
+        <div class="ins-head"><h3>How those dreams felt</h3><span class="ins-sub">${hits.length} dream${hits.length > 1 ? "s" : ""}</span></div>
+        ${renderMoodBalance(stats)}
+      </section>
+      ${companions.length ? `<section class="ins-panel">
+        <div class="ins-head"><h3>Often shows up with</h3></div>
+        <div class="th-companions">${companions.map((c) =>
+          `<button class="th-chip" data-key="${escapeHtml(c.key)}">${escapeHtml(c.label)} · ${c.count}×</button>`).join("")}</div>
+      </section>` : ""}
+      <section class="ins-panel">
+        <div class="ins-head"><h3>The dreams</h3></div>
+        ${list}
+      </section>` : `<div class="ins-note">Try another thread, or record a few more dreams.</div>`}
+    </div>`;
+
+  el("thBack").onclick = showThreads;
+  resultEl.querySelectorAll(".th-companions .th-chip").forEach((b) => { b.onclick = () => showThread(b.dataset.key); });
+  resultEl.querySelectorAll(".pin-jump[data-entry]").forEach((b) => { b.onclick = () => openEntry(b.dataset.entry); });
+  resultEl.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 // ---------- pin-to-save (select any text to keep it as a memory) ----------
@@ -1727,6 +2027,7 @@ newBtn.onclick = newDream;
 patternsBtn.onclick = findPatterns;
 calendarBtn.onclick = showCalendar;
 insightsBtn.onclick = showInsights;
+el("threadsBtn").onclick = showThreads;
 diaryBtn.onclick = showDiary;
 pinnedBtn.onclick = showPinned;
 snapshotBtn.onclick = exportSnapshot;

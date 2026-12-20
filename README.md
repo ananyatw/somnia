@@ -21,6 +21,12 @@ time.
   and a "drift cloud" of recurring themes/symbols across all your dreams.
   There's no daily check-in or streak to keep up — everything here is
   inferred from dreams you were already going to record.
+- **Threads** — the people, places and images that keep coming back, found
+  in your own words (not the model's). Each thread shows a strip of when it
+  appeared across your recent dreams, the mood it usually arrives with, and
+  what it tends to show up alongside. Open one to read every dream it was in,
+  with the line that mentions it highlighted. Words in the Insights cloud are
+  clickable too. All of this is computed in the browser, with no model call.
 - **Pin memories** — select any line, anywhere (diary, an interpretation,
   insights) and a "📌 Pin this" button lets you save it as a standalone
   memory. Pinned memories live in their own view and are also quietly fed
